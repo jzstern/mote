@@ -6,11 +6,15 @@
 - Give small, tightly coupled tasks to one implementer, not a chain of agents that each reload the same files.
 
 ## Dev servers
-- Prefer `preview_start` / `preview_stop`. Otherwise stop a server by its port, because `pkill -f "vite --port N"` does not match the real `vite.js --port N` process:
+- Prefer `preview_start` / `preview_stop`. Otherwise stop a server by its port, because `pkill -f "vite --port N"` does not match the real `vite.js --port N` process.
+- Use the port Vite printed at startup. It moves to the next free port when 5173 is taken, so 5173 may belong to something else.
+- Check that the listener runs from this checkout before stopping it:
   ```bash
-  lsof -ti tcp:5173 -sTCP:LISTEN | xargs kill
+  PORT=5174 # the port Vite printed
+  PID=$(lsof -ti "tcp:$PORT" -sTCP:LISTEN)
+  lsof -a -p "$PID" -d cwd -Fn # must print this checkout's path
   ```
-- Confirm the port is free before reporting the server as stopped.
+  Then run `kill "$PID"`, and confirm that port is free before reporting the server as stopped.
 
 ## Measuring performance
 - The app pauses its loop when hidden, and an off-screen preview pane may not paint even while `document.hidden` is `false`. Check that frames advance before trusting a number or awaiting `requestAnimationFrame`.
