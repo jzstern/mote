@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { floatToInt16, interleave, encodeWavBuffer } from './wav';
+import { floatToInt16, interleave, encodeWav } from './wav';
 
 const readString = (view: DataView, offset: number, length: number) =>
   Array.from({ length }, (_, i) => String.fromCharCode(view.getUint8(offset + i))).join('');
@@ -65,12 +65,12 @@ describe('interleave', () => {
   });
 });
 
-describe('encodeWavBuffer', () => {
+describe('encodeWav', async () => {
   // #given
   const pcm = new Int16Array([0, 100, -100, 32767]);
   const sampleRate = 48000;
   const channels = 2;
-  const view = new DataView(encodeWavBuffer(pcm, sampleRate, channels));
+  const view = new DataView(await encodeWav([pcm.subarray(0, 3), pcm.subarray(3)], sampleRate, channels).arrayBuffer());
 
   it('starts with the RIFF magic', () => {
     // #then
@@ -127,8 +127,8 @@ describe('encodeWavBuffer', () => {
     expect(view.byteLength).toBe(44 + pcm.length * 2);
   });
 
-  it('round-trips the PCM samples after the header', () => {
+  it('round-trips the PCM samples across chunks after the header', () => {
     // #then
-    expect(view.getInt16(44 + 3 * 2, true)).toBe(32767);
+    expect(Array.from(pcm, (_, i) => view.getInt16(44 + i * 2, true))).toEqual(Array.from(pcm));
   });
 });

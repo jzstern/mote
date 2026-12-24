@@ -24,6 +24,7 @@ export interface RecorderOptions {
 
 const RENDER_QUANTUM = 128;
 const DEFAULT_CHANNELS = 2;
+const CHUNK_SAMPLES = 1 << 16;
 
 const WORKLET_NAME = 'mote-recorder';
 // A silent upstream makes Chrome hand `process` a zero-channel input; emit an
@@ -64,11 +65,14 @@ async function ensureWorklet(context: CaptureContext): Promise<void> {
 /**
  * Taps a live audio node and captures it to a WAV blob in real time. Each block
  * is converted to 16-bit PCM on arrival so peak memory stays near the final file
- * size rather than double it.
+ * size rather than double it, and blocks are packed into large chunks that the
+ * final blob references directly instead of being re-copied into one buffer.
  */
 export class Recorder {
   private node: AudioWorkletNode | null = null;
-  private chunks: Int16Array[] = [];
+  private chunks: Int16Array<ArrayBuffer>[] = [];
+  private openChunk = new Int16Array(0);
+  private openLength = 0;
   private channels = 2;
   private frames = 0;
   private maxFrames = 0;
@@ -92,7 +96,7 @@ export class Recorder {
   async start(opts: RecorderOptions): Promise<void> {
     this.maxFrames = Math.floor(opts.maxSeconds * this.context.rawContext.sampleRate);
     this.onCap = opts.onAutoStop;
-    this.chunks = [];
+    this.resetChunks();
     this.frames = 0;
     this.recording = true;
 
@@ -128,28 +132,23 @@ export class Recorder {
     } else {
       this.stopCapture();
     }
+    this.sealOpenChunk();
     if (this.chunks.length === 0) return null;
-    const total = this.chunks.reduce((n, c) => n + c.length, 0);
-    const pcm = new Int16Array(total);
-    let offset = 0;
-    for (const chunk of this.chunks) {
-      pcm.set(chunk, offset);
-      offset += chunk.length;
-    }
-    this.chunks = [];
-    return encodeWav(pcm, this.context.rawContext.sampleRate, this.channels);
+    const blob = encodeWav(this.chunks, this.context.rawContext.sampleRate, this.channels);
+    this.resetChunks();
+    return blob;
   }
 
   dispose(): void {
     this.stopCapture();
-    this.chunks = [];
+    this.resetChunks();
     this.node = null;
   }
 
   private appendBlock(channels: Float32Array[]): void {
     if (!this.recording || channels.length === 0) return;
     this.channels = channels.length;
-    this.chunks.push(floatToInt16(interleave(channels)));
+    this.appendSamples(floatToInt16(interleave(channels)));
     this.frames += channels[0].length;
     if (this.maxFrames > 0 && this.frames >= this.maxFrames) {
       this.stopCapture();
@@ -157,6 +156,27 @@ export class Recorder {
       this.onCap = null;
       cap?.();
     }
+  }
+
+  private appendSamples(samples: Int16Array): void {
+    if (this.openLength + samples.length > this.openChunk.length) {
+      this.sealOpenChunk();
+      this.openChunk = new Int16Array(Math.max(CHUNK_SAMPLES, samples.length));
+    }
+    this.openChunk.set(samples, this.openLength);
+    this.openLength += samples.length;
+  }
+
+  private sealOpenChunk(): void {
+    if (this.openLength > 0) this.chunks.push(this.openChunk.subarray(0, this.openLength));
+    this.openChunk = new Int16Array(0);
+    this.openLength = 0;
+  }
+
+  private resetChunks(): void {
+    this.chunks = [];
+    this.openChunk = new Int16Array(0);
+    this.openLength = 0;
   }
 
   private stopCapture(): void {
