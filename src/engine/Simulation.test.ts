@@ -30,6 +30,28 @@ describe('Simulation', () => {
     expect(events.some(e => e.type === 'bounce')).toBe(true);
   });
 
+  it('separates an overlapping pair and swaps their approach velocities', () => {
+    const s = new Simulation(cfg(), mulberry32(1));
+    s.spawn(400, 300, 10, 0);
+    s.spawn(420, 300, -10, 0);
+    const [a, b] = s.particles;
+    a.size = 40; b.size = 40;
+    const events = s.step(0);
+    expect(b.pos.x - a.pos.x).toBeCloseTo(40);
+    expect(a.vel.x).toBeCloseTo(-10);
+    expect(b.vel.x).toBeCloseTo(10);
+    expect(events.filter(e => e.type === 'bounce')).toHaveLength(2);
+  });
+
+  it('leaves a pair alone when they are just out of contact', () => {
+    const s = new Simulation(cfg(), mulberry32(1));
+    s.spawn(400, 300, 10, 0);
+    s.spawn(440.01, 300, -10, 0);
+    s.particles[0].size = 40; s.particles[1].size = 40;
+    expect(s.step(0)).toEqual([]);
+    expect(s.particles[0].vel.x).toBe(10);
+  });
+
   it('removes a particle past its lifespan and emits death', () => {
     const s = new Simulation(cfg(), mulberry32(1));
     s.spawn(400, 300, 0, 0);
