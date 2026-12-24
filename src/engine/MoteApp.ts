@@ -5,6 +5,9 @@ import { mulberry32, randRange, type Rng } from './rng';
 import type { KnobValues, Mode, Mood } from './types';
 import type { RecorderOptions } from './Recorder';
 
+const FRAME_MS = 1000 / 60;
+const FRAME_JITTER_MS = 1;
+
 export interface MoteAppOptions { seed?: number; reducedMotion?: boolean; }
 
 export class MoteApp {
@@ -15,6 +18,7 @@ export class MoteApp {
   private raf = 0;
   private last = 0;
   private acc = 0;
+  private nextFrameAt = 0;
   private readonly STEP = 1 / 120;
   private width: number;
   private height: number;
@@ -52,6 +56,7 @@ export class MoteApp {
     if (this.running) return;
     this.running = true;
     this.last = performance.now();
+    this.nextFrameAt = 0;
     document.addEventListener('visibilitychange', this.onVisibility);
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -70,6 +75,8 @@ export class MoteApp {
   private loop = (t: number) => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
+    if (t < this.nextFrameAt - FRAME_JITTER_MS) return;
+    this.nextFrameAt = Math.max(this.nextFrameAt + FRAME_MS, t);
     let dt = (t - this.last) / 1000;
     this.last = t;
     if (dt > 0.25) dt = 0.25;
