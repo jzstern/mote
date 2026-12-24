@@ -70,13 +70,16 @@ export class Simulation {
       else if (p.pos.y > height - r) { p.pos.y = height - r; p.vel.y = -Math.abs(p.vel.y); this.maybeBounce(p, events); }
     }
 
-    for (let i = 0; i < this.particles.length; i++) {
-      for (let j = i + 1; j < this.particles.length; j++) {
-        const a = this.particles[i], b = this.particles[j];
+    const ps = this.particles;
+    for (let i = 0; i < ps.length; i++) {
+      const a = ps[i];
+      for (let j = i + 1; j < ps.length; j++) {
+        const b = ps[j];
         const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y;
-        const dist = Math.hypot(dx, dy);
         const minD = (a.size + b.size) * 0.5;
-        if (dist > 0 && dist < minD) {
+        const distSq = dx * dx + dy * dy;
+        if (distSq > 0 && distSq < minD * minD) {
+          const dist = Math.sqrt(distSq);
           const nx = dx / dist, ny = dy / dist;
           const overlap = (minD - dist) * 0.5;
           a.pos.x -= nx * overlap; a.pos.y -= ny * overlap;
