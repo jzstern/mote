@@ -36,7 +36,7 @@ export class AudioEngine {
     this.master = new this.tone.Gain(0.9);
     this.limiter = new this.tone.Limiter(-1);
     this.reverb = new this.tone.Reverb({ decay: 9, preDelay: 0.03, wet: 0.5 });
-    await this.reverb.generate();
+    await this.reverb.ready; // the constructor already started rendering the impulse response
     this.delay = new this.tone.FeedbackDelay({ delayTime: 0.38, feedback: 0.32, wet: 0.18 });
     this.chorus = new this.tone.Chorus({ frequency: 0.6, delayTime: 4, depth: 0.4, wet: 0.4 }).start();
     this.filter = new this.tone.Filter({ type: 'lowpass', frequency: 1200, Q: 0.6 });

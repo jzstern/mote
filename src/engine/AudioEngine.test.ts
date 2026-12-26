@@ -1,10 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 
+const reverbGenerate = vi.hoisted(() => vi.fn(async () => {}));
+
 vi.mock('tone', () => {
   const ramp = () => ({ rampTo: vi.fn(), value: 0 });
   class Synth { detune = ramp(); connect = vi.fn(); triggerAttack = vi.fn(); triggerRelease = vi.fn(); dispose = vi.fn(); }
   class PolySynth { connect = vi.fn(); triggerAttackRelease = vi.fn(); dispose = vi.fn(); }
-  class Reverb { wet = ramp(); connect = vi.fn(); generate = vi.fn(async () => {}); dispose = vi.fn(); }
+  class Reverb { wet = ramp(); connect = vi.fn(); generate = reverbGenerate; ready = this.generate(); dispose = vi.fn(); }
   class FeedbackDelay { wet = ramp(); feedback = ramp(); connect = vi.fn(); dispose = vi.fn(); }
   class Chorus { wet = ramp(); connect = vi.fn(); start = vi.fn(function (this: unknown) { return this; }); dispose = vi.fn(); }
   class Filter { frequency = { value: 0 }; connect = vi.fn(); dispose = vi.fn(); }
@@ -30,6 +32,11 @@ const ev = (over: Partial<MusicalEvent> = {}): MusicalEvent => ({
 describe('AudioEngine', () => {
   it('initializes the graph without throwing', async () => {
     const a = new AudioEngine(); await a.init(); expect(a).toBeTruthy();
+  });
+  it('renders the reverb impulse response only once', async () => {
+    reverbGenerate.mockClear();
+    const a = new AudioEngine(); await a.init();
+    expect(reverbGenerate).toHaveBeenCalledTimes(1);
   });
   it('ignores events before init (no throw)', () => {
     const a = new AudioEngine(); expect(() => a.handle([ev()])).not.toThrow();
