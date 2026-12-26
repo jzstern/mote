@@ -23,9 +23,9 @@ export function interleave(channels: Float32Array[]): Float32Array {
   return out;
 }
 
-export function encodeWavBuffer(pcm: Int16Array, sampleRate: number, channels: number): ArrayBuffer {
-  const dataBytes = pcm.length * 2;
-  const buffer = new ArrayBuffer(HEADER_BYTES + dataBytes);
+export function wavHeader(sampleCount: number, sampleRate: number, channels: number): ArrayBuffer {
+  const dataBytes = sampleCount * 2;
+  const buffer = new ArrayBuffer(HEADER_BYTES);
   const view = new DataView(buffer);
   const writeString = (offset: number, s: string) => {
     for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
@@ -44,11 +44,12 @@ export function encodeWavBuffer(pcm: Int16Array, sampleRate: number, channels: n
   view.setUint16(34, 16, true);
   writeString(36, 'data');
   view.setUint32(40, dataBytes, true);
-  for (let i = 0; i < pcm.length; i++) view.setInt16(HEADER_BYTES + i * 2, pcm[i], true);
 
   return buffer;
 }
 
-export function encodeWav(pcm: Int16Array, sampleRate: number, channels: number): Blob {
-  return new Blob([encodeWavBuffer(pcm, sampleRate, channels)], { type: 'audio/wav' });
+/** Typed arrays are little-endian on every browser platform, which is what WAV requires. */
+export function encodeWav(chunks: Int16Array<ArrayBuffer>[], sampleRate: number, channels: number): Blob {
+  const sampleCount = chunks.reduce((n, c) => n + c.length, 0);
+  return new Blob([wavHeader(sampleCount, sampleRate, channels), ...chunks], { type: 'audio/wav' });
 }
